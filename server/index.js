@@ -29,20 +29,28 @@ const allowedOrigins = [
   'http://127.0.0.1:5173',
 ];
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
-        return callback(null, true);
-      }
-      return callback(new Error(`CORS policy blocked origin: ${origin}`));
-    },
-    credentials: true,
-  })
-);
-
 app.use(express.json());
+
+// CORS for /api routes (allows same-origin Render host + configured origins)
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+
+  if (!origin) return next();
+
+  const isSameHost =
+    host && (origin === `https://${host}` || origin === `http://${host}`);
+
+  if (
+    isSameHost ||
+    allowedOrigins.includes(origin) ||
+    allowedOrigins.includes('*')
+  ) {
+    return cors({ origin: true, credentials: true })(req, res, next);
+  }
+
+  return res.status(403).json({ message: `CORS policy blocked origin: ${origin}` });
+});
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -96,9 +104,6 @@ app.use((err, req, res, _next) => {
   if (err.name === 'ValidationError') {
     const messages = Object.values(err.errors).map((e) => e.message);
     return res.status(400).json({ message: messages[0] || 'Validation failed', errors: messages });
-  }
-  if (err.message && err.message.startsWith('CORS policy')) {
-    return res.status(403).json({ message: err.message });
   }
   console.error('[Server Error]', err);
   return res.status(err.status || 500).json({
