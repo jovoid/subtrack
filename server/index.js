@@ -2,6 +2,7 @@ require('dotenv').config();
 const dns = require('dns');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
@@ -74,14 +75,17 @@ app.use('/api/*', (req, res) => {
   res.status(404).json({ message: `Route ${req.originalUrl} not found` });
 });
 
-// Serve built React frontend in production (must come AFTER /api routes & BEFORE error handler)
-if (process.env.NODE_ENV === 'production') {
-  const clientDistPath = path.join(__dirname, '../client/dist');
+// Serve built React frontend whenever client/dist exists
+const clientDistPath = path.resolve(__dirname, '../client/dist');
+if (fs.existsSync(clientDistPath)) {
+  console.log(`[Static] Serving frontend from ${clientDistPath}`);
   app.use(express.static(clientDistPath));
 
   app.get('*', (req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));
   });
+} else {
+  console.warn(`[Static] client/dist not found at ${clientDistPath}`);
 }
 
 // Global error handler
